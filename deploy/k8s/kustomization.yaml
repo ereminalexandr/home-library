@@ -1,0 +1,25 @@
+# Точка входа: kubectl apply -k deploy/k8s
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: library
+
+resources:
+  - namespace.yaml
+  - config.yaml
+  - postgres.yaml
+  - access.yaml
+  - catalog.yaml
+  - location.yaml
+  - isbn.yaml
+  - ingress.yaml
+
+# Версия образов в одном месте. После пересборки увеличьте newTag (и VERSION в Makefile).
+images:
+  - name: library/access
+    newTag: "0.1.0"
+  - name: library/catalog
+    newTag: "0.1.0"
+  - name: library/location
+    newTag: "0.1.0"
+  - name: library/isbn
+    newTag: "0.1.0"

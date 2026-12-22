@@ -1,0 +1,5 @@
+# Namespace — «папка» для всех объектов библиотеки в кластере.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: library

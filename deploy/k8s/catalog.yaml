@@ -1,0 +1,63 @@
+# catalog-service: Deployment (сколько копий и как запускать) + Service (постоянное DNS-имя "catalog").
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog
+  labels:
+    app: catalog
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: catalog
+  template:
+    metadata:
+      labels:
+        app: catalog
+    spec:
+      containers:
+        - name: catalog
+          image: library/catalog
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: library-config
+          env:
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: db-credentials, key: LIBRARY_PASSWORD }
+            # $(DB_PASSWORD) Kubernetes подставит из переменной выше.
+            - name: DATABASE_URL
+              value: postgres://library:$(DB_PASSWORD)@postgres:5432/library_catalog?sslmode=disable
+            # Внутренний вызов другого сервиса по DNS-имени его Service.
+            - name: LOCATION_URL
+              value: http://location:8080
+          # readiness: пока не готов — трафик на под не идёт; liveness: завис — перезапустить.
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests: { cpu: 10m, memory: 24Mi }
+            limits: { memory: 128Mi }
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: catalog
+spec:
+  selector:
+    app: catalog
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

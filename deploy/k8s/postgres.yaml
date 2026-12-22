@@ -1,0 +1,94 @@
+# Один экземпляр PostgreSQL, но у каждого сервиса своя база (database-per-service):
+# сервисы не лезут в чужие таблицы, а общаются только через API.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+data:
+  # Выполняется один раз — при первом запуске на пустом диске.
+  init.sh: |
+    #!/bin/sh
+    set -e
+    psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" <<SQL
+      CREATE ROLE library LOGIN PASSWORD '${LIBRARY_PASSWORD}';
+      CREATE DATABASE library_access   OWNER library;
+      CREATE DATABASE library_catalog  OWNER library;
+      CREATE DATABASE library_location OWNER library;
+    SQL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  selector:
+    app: postgres
+  ports:
+    - port: 5432
+---
+# StatefulSet (а не Deployment), потому что у базы есть состояние —
+# постоянный диск, который переживает перезапуск пода.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          env:
+            - name: POSTGRES_USER
+              value: postgres
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: db-credentials, key: POSTGRES_PASSWORD }
+            - name: LIBRARY_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: db-credentials, key: LIBRARY_PASSWORD }
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            - name: TZ
+              value: Europe/Moscow
+          ports:
+            - containerPort: 5432
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 512Mi }
+      volumes:
+        - name: init
+          configMap:
+            name: postgres-init
+            defaultMode: 0755
+  # Диск создаёт local-path provisioner, встроенный в k3s (/var/lib/rancher/k3s/storage на узле).
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 5Gi

@@ -1,0 +1,25 @@
+# Общие настройки сервисов. После изменения: kubectl apply -k deploy/k8s
+# и kubectl -n library rollout restart deployment (поды читают env только при старте).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: library-config
+data:
+  TZ: Europe/Moscow
+  # open      — новые устройства пускаем сразу (пока сервис только дома);
+  # whitelist — новые устройства ждут одобрения в таблице devices.
+  ACCESS_MODE: open
+  # true, когда сайт будет работать по HTTPS (обязательно перед выходом в интернет).
+  COOKIE_SECURE: "false"
+  ISBN_PROVIDERS: google,openlibrary
+---
+# Пароли. ПОМЕНЯЙТЕ перед первым запуском: после инициализации базы
+# смена пароля здесь уже не подействует на PostgreSQL (см. docs/01-deploy.md).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: db-credentials
+type: Opaque
+stringData:
+  POSTGRES_PASSWORD: change-me-postgres
+  LIBRARY_PASSWORD: change-me-library

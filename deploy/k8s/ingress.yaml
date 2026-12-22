@@ -1,0 +1,63 @@
+# Traefik встроен в k3s и принимает HTTP на портах 80/443 узла.
+#
+# Middleware forwardAuth: перед каждым запросом к /api Traefik спрашивает access-service
+# (GET /auth/check с теми же cookie). Ответ 200 — запрос идёт дальше и получает
+# заголовки X-Device-Id / X-Device-Name; 401/403 — ответ access-service уходит клиенту.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: device-auth
+spec:
+  forwardAuth:
+    address: http://access.library.svc.cluster.local:8080/auth/check
+    authResponseHeaders:
+      - X-Device-Id
+      - X-Device-Name
+---
+# Регистрация устройств — без проверки (иначе новое устройство не сможет войти).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: library-auth
+spec:
+  rules:
+    - http:
+        paths:
+          - path: /auth
+            pathType: Prefix
+            backend:
+              service: { name: access, port: { name: http } }
+---
+# API — только для зарегистрированных и разрешённых устройств.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: library-api
+  annotations:
+    # Формат: <namespace>-<имя middleware>@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: library-device-auth@kubernetescrd
+spec:
+  rules:
+    - http:
+        paths:
+          - path: /api/books
+            pathType: Prefix
+            backend:
+              service: { name: catalog, port: { name: http } }
+          - path: /api/loans
+            pathType: Prefix
+            backend:
+              service: { name: catalog, port: { name: http } }
+          - path: /api/borrowers
+            pathType: Prefix
+            backend:
+              service: { name: catalog, port: { name: http } }
+          - path: /api/locations
+            pathType: Prefix
+            backend:
+              service: { name: location, port: { name: http } }
+          - path: /api/isbn
+            pathType: Prefix
+            backend:
+              service: { name: isbn, port: { name: http } }
+# Пути /internal/* сюда намеренно не включены: они доступны только внутри кластера.

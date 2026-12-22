@@ -1,0 +1,58 @@
+# isbn-service: Deployment (сколько копий и как запускать) + Service (постоянное DNS-имя "isbn").
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: isbn
+  labels:
+    app: isbn
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: isbn
+  template:
+    metadata:
+      labels:
+        app: isbn
+    spec:
+      containers:
+        - name: isbn
+          image: library/isbn
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: library-config
+          env:
+            # Необязательный ключ Google Books (повышает дневной лимит запросов).
+            - name: GOOGLE_BOOKS_API_KEY
+              valueFrom:
+                secretKeyRef: { name: isbn-keys, key: GOOGLE_BOOKS_API_KEY, optional: true }
+          # readiness: пока не готов — трафик на под не идёт; liveness: завис — перезапустить.
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests: { cpu: 10m, memory: 24Mi }
+            limits: { memory: 128Mi }
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: isbn
+spec:
+  selector:
+    app: isbn
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
