@@ -14,18 +14,21 @@ import (
 // Info — найденные сведения о книге. Поля совпадают с полями книги в catalog-service,
 // чтобы веб-интерфейс мог сразу подставить их в форму.
 type Info struct {
-	ISBN        string   `json:"isbn"`
-	Title       string   `json:"title"`
-	Subtitle    string   `json:"subtitle"`
-	Authors     []string `json:"authors"`
-	Publisher   string   `json:"publisher"`
-	Year        *int     `json:"year"`
-	Pages       *int     `json:"pages"`
-	Language    string   `json:"language"`
-	Description string   `json:"description"`
-	CoverURL    string   `json:"cover_url"`
-	Genres      []string `json:"genres"`
-	Sources     []string `json:"sources"` // какие источники что-то нашли
+	ISBN         string   `json:"isbn"`
+	Title        string   `json:"title"`
+	Subtitle     string   `json:"subtitle"`
+	Authors      []string `json:"authors"`
+	Translators  []string `json:"translators"`
+	Series       string   `json:"series"`
+	SeriesNumber string   `json:"series_number"`
+	Publisher    string   `json:"publisher"`
+	Year         *int     `json:"year"`
+	Pages        *int     `json:"pages"`
+	Language     string   `json:"language"`
+	Description  string   `json:"description"`
+	CoverURL     string   `json:"cover_url"`
+	Genres       []string `json:"genres"`
+	Sources      []string `json:"sources"` // какие источники что-то нашли
 }
 
 // Provider — один открытый источник. Возвращает (nil, nil), если книга не найдена.

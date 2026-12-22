@@ -124,6 +124,11 @@ func Merge(infos ...*Info) *Info {
 		fill(&out.Language, in.Language)
 		fill(&out.Description, in.Description)
 		fill(&out.CoverURL, in.CoverURL)
+		fill(&out.Series, in.Series)
+		fill(&out.SeriesNumber, in.SeriesNumber)
+		if len(out.Translators) == 0 {
+			out.Translators = in.Translators
+		}
 		if len(out.Authors) == 0 {
 			out.Authors = in.Authors
 		}
