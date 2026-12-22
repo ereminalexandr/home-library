@@ -14,7 +14,8 @@ spec:
       - X-Device-Id
       - X-Device-Name
 ---
-# Регистрация устройств — без проверки (иначе новое устройство не сможет войти).
+# Регистрация устройств и сам сайт — без проверки (иначе новое устройство не сможет войти).
+# Статика не содержит данных: книги приходят только через /api, а он закрыт.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -27,6 +28,12 @@ spec:
             pathType: Prefix
             backend:
               service: { name: access, port: { name: http } }
+          # Traefik выбирает самый длинный подходящий путь, поэтому "/" сработает,
+          # только если не подошли /auth и /api/... из другого Ingress.
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: web, port: { name: http } }
 ---
 # API — только для зарегистрированных и разрешённых устройств.
 apiVersion: networking.k8s.io/v1
