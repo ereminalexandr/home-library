@@ -67,6 +67,9 @@ export interface IsbnInfo {
   title: string
   subtitle: string
   authors: string[] | null
+  translators: string[] | null
+  series: string
+  series_number: string
   publisher: string
   year: number | null
   pages: number | null

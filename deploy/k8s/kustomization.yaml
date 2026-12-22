@@ -17,12 +17,12 @@ resources:
 # Версия образов в одном месте. После пересборки увеличьте newTag (и VERSION в Makefile).
 images:
   - name: library/access
-    newTag: "0.1.0"
+    newTag: "0.1.1"
   - name: library/catalog
-    newTag: "0.1.0"
+    newTag: "0.1.1"
   - name: library/location
-    newTag: "0.1.0"
+    newTag: "0.1.1"
   - name: library/isbn
-    newTag: "0.1.0"
+    newTag: "0.1.1"
   - name: library/web
-    newTag: "0.2.0"
+    newTag: "0.2.1"

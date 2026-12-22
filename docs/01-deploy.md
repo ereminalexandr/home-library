@@ -26,7 +26,7 @@ git clone https://github.com/<вы>/home-library.git && cd home-library
 ## 3. Сборка образов
 
 ```bash
-make images     # 4 образа library/<сервис>:0.1.0, ~10 МБ каждый
+make images     # образы library/<сервис>:0.1.0 (~10 МБ каждый) и интерфейс library/web:0.2.0
 make import     # передать образы из Docker в containerd внутри k3s
 ```
 
