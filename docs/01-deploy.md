@@ -40,6 +40,9 @@ make deploy                       # = kubectl apply -k deploy/k8s
 kubectl -n library get pods -w    # ждём, пока все станут Running и READY 1/1 (Ctrl+C — выйти)
 ```
 
+`make deploy` заодно один раз создаёт Secret `storage-credentials` со случайными ключами
+хранилища фотографий. Придумывать и запоминать их не нужно, в git они не попадают.
+
 Первым поднимается PostgreSQL. Сервисы, стартовавшие раньше, ждут базу до 60 секунд,
 затем применяют миграции. Если под ушёл в `CrashLoopBackOff` — смотрите логи (ниже).
 
@@ -50,7 +53,7 @@ kubectl -n library get pods -w    # ждём, пока все станут Runni
 ```
 
 Скрипт проходит всю цепочку: без регистрации API отвечает 401, затем регистрирует
-устройство, создаёт полку, ищет ISBN, добавляет книгу, выдаёт и возвращает её, убирает за собой.
+устройство, создаёт полку, ищет ISBN, загружает фото, добавляет книгу, выдаёт и возвращает её, убирает за собой.
 
 С телефона, пока нет интерфейса: `http://192.168.1.50/auth/me` должен вернуть JSON
 `{"mode":"open","registered":false}`.
@@ -94,12 +97,20 @@ kubectl -n library get events --sort-by=.lastTimestamp
 | `ErrImageNeverPull` / `ImagePullBackOff` для `library/...` | не выполнен `make import` или тег в `kustomization.yaml` не совпадает с собранным |
 | сервис в `CrashLoopBackOff`, в логах `password authentication failed` | пароль в Secret поменяли после первого запуска базы |
 | `404 page not found` от Traefik | неверный путь; API живёт под `/api/...`, регистрация — под `/auth/...` |
+| `media` в `CrashLoopBackOff`, в логах «жду хранилище» | не запустился под `storage-0`: `kubectl -n library describe pod storage-0` |
+| `CreateContainerConfigError` у `media` или `storage-0` | нет Secret с ключами: выполните `make secrets` |
 | ISBN всегда 502 | у виртуалки нет выхода в интернет или DNS: `curl -I https://openlibrary.org` |
 
 ## Бэкап базы
 
 ```bash
 kubectl -n library exec postgres-0 -- pg_dumpall -U postgres > backup-$(date +%F).sql
+```
+
+Фотографии лежат отдельно, обычными файлами на диске хранилища:
+
+```bash
+kubectl -n library exec storage-0 -- tar czf - -C /data photos > photos-$(date +%F).tar.gz
 ```
 
 Позже оформим это как Kubernetes CronJob.

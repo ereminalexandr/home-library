@@ -11,18 +11,22 @@ resources:
   - catalog.yaml
   - location.yaml
   - isbn.yaml
+  - storage.yaml
+  - media.yaml
   - web.yaml
   - ingress.yaml
 
 # Версия образов в одном месте. После пересборки увеличьте newTag (и VERSION в Makefile).
 images:
   - name: library/access
-    newTag: "0.1.1"
+    newTag: "0.2.0"
   - name: library/catalog
-    newTag: "0.1.1"
+    newTag: "0.2.0"
   - name: library/location
-    newTag: "0.1.1"
+    newTag: "0.2.0"
   - name: library/isbn
-    newTag: "0.1.1"
+    newTag: "0.2.0"
+  - name: library/media
+    newTag: "0.2.0"
   - name: library/web
-    newTag: "0.2.1"
+    newTag: "0.3.0"

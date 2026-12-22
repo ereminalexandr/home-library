@@ -34,6 +34,8 @@ spec:
             # Внутренний вызов другого сервиса по DNS-имени его Service.
             - name: LOCATION_URL
               value: http://location:8080
+            - name: MEDIA_URL
+              value: http://media:8080
           # readiness: пока не готов — трафик на под не идёт; liveness: завис — перезапустить.
           readinessProbe:
             httpGet: { path: /readyz, port: http }

@@ -50,6 +50,9 @@ export interface BookInput {
   purchase_date: string | null
   purchase_price: number | null
   notes: string
+  /** Свои фото обложки и корешка (id в media-сервисе). */
+  cover_photo_id: string | null
+  spine_photo_id: string | null
 }
 
 export interface Book extends BookInput {
@@ -97,6 +100,7 @@ export const emptyBook: BookInput = {
   year: null, series: '', series_number: '', language: '', pages: null, genres: [],
   tags: [], description: '', cover_url: '', binding: '', location_id: null,
   condition: '', purchase_date: null, purchase_price: null, notes: '',
+  cover_photo_id: null, spine_photo_id: null,
 }
 
 export class ApiError extends Error {
@@ -112,14 +116,19 @@ export class ApiError extends Error {
 /** Событие: устройство не зарегистрировано или не одобрено — показать экран входа. */
 export const AUTH_EVENT = 'library:auth-required'
 
+/** Адрес фото: thumb — уменьшенная копия для списков и карточек. */
+export const photoUrl = (id: string, thumb = false) => `/api/media/${id}${thumb ? '/thumb' : ''}`
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  // Фото (Blob) отправляем как есть, всё остальное — JSON.
+  const isBlob = body instanceof Blob
   let res: Response
   try {
     res = await fetch(path, {
       method,
       credentials: 'same-origin',
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      headers: body !== undefined ? { 'Content-Type': isBlob ? body.type : 'application/json' } : undefined,
+      body: isBlob ? body : body !== undefined ? JSON.stringify(body) : undefined,
     })
   } catch {
     throw new ApiError(0, 'network', 'Нет связи с сервером')
@@ -161,6 +170,8 @@ export const api = {
   createBook: (b: BookInput) => request<Book>('POST', '/api/books', b),
   updateBook: (id: string, b: BookInput) => request<Book>('PUT', `/api/books/${id}`, b),
   deleteBook: (id: string) => request<void>('DELETE', `/api/books/${id}`),
+
+  uploadPhoto: (photo: Blob) => request<{ id: string }>('POST', '/api/media', photo),
 
   bookLoans: (id: string) => request<Loan[]>('GET', `/api/books/${id}/loans`),
   lend: (id: string, b: { borrower: string; due_at?: string; note?: string }) =>

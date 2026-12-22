@@ -1,0 +1,64 @@
+# media-service: Deployment (сколько копий и как запускать) + Service (постоянное DNS-имя "media").
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: media
+  labels:
+    app: media
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: media
+  template:
+    metadata:
+      labels:
+        app: media
+    spec:
+      containers:
+        - name: media
+          image: library/media
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: library-config
+          env:
+            # Адрес хранилища — DNS-имя Service из storage.yaml.
+            - name: S3_URL
+              value: http://storage:7070
+            - name: S3_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: { name: storage-credentials, key: ACCESS_KEY }
+            - name: S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef: { name: storage-credentials, key: SECRET_KEY }
+          # readiness: пока не готов — трафик на под не идёт; liveness: завис — перезапустить.
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests: { cpu: 10m, memory: 24Mi }
+            # Больше, чем у соседей: фото в памяти разворачивается в десятки мегабайт.
+            limits: { memory: 384Mi }
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: media
+spec:
+  selector:
+    app: media
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

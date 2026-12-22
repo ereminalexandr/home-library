@@ -32,9 +32,14 @@ func main() {
 		locations = &catalog.LocationClient{BaseURL: u, HTTP: &http.Client{Timeout: 3 * time.Second}}
 	}
 
+	var photos catalog.PhotoStore
+	if u := platform.Env("MEDIA_URL", ""); u != "" {
+		photos = &catalog.MediaClient{BaseURL: u, HTTP: &http.Client{Timeout: 3 * time.Second}}
+	}
+
 	mux := http.NewServeMux()
 	platform.AddHealth(mux, db.PingContext)
-	catalog.New(db, locations).Routes(mux)
+	catalog.New(db, locations, photos).Routes(mux)
 	if err := platform.Run(platform.Env("ADDR", ":8080"), mux); err != nil && err != http.ErrServerClosed {
 		slog.Error("сервер", "err", err)
 		os.Exit(1)

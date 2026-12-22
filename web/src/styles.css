@@ -246,9 +246,33 @@ textarea { resize: vertical; }
 }
 .cover-lg.cover-blank span { font-size: 0.95rem; -webkit-line-clamp: 6; }
 
+/* ---------- фото ---------- */
+/* Прячем поле файла от глаз, но не от клавиатуры и экранного диктора. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; opacity: 0; overflow: hidden; }
+label.btn { position: relative; }
+label.btn:focus-within { outline: 2px solid var(--accent); }
+.photo-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.photo-field, .photo-actions { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
+.photo-frame {
+  height: 180px; display: grid; place-items: center; overflow: hidden;
+  background: var(--paper-2); border-radius: 10px;
+}
+.photo-frame img { width: 100%; height: 180px; object-fit: contain; }
+.photo-btn { flex: none; padding: 0; border: 0; background: none; cursor: zoom-in; line-height: 0; }
+.spine { height: 176px; width: auto; max-width: 56px; object-fit: cover; border-radius: 3px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.18); }
+.photo-viewer {
+  position: fixed; inset: 0; z-index: 60; background: rgb(0 0 0 / 0.9);
+  display: grid; place-items: center; cursor: zoom-out;
+}
+.photo-viewer img { max-width: 100vw; max-height: 100dvh; object-fit: contain; }
+.photo-viewer .icon-btn { position: absolute; right: 0.75rem; top: calc(0.75rem + env(safe-area-inset-top));
+  color: #fff; background: rgb(0 0 0 / 0.5); }
+
 /* ---------- карточка книги ---------- */
 .book-view { padding-bottom: 1rem; }
 .hero { display: flex; gap: 1rem; padding: 0.25rem 1rem 1rem; align-items: flex-end; }
+.hero-text { min-width: 0; overflow-wrap: anywhere; }
 .hero h1 { margin: 0; font-size: 1.5rem; line-height: 1.2; }
 .subtitle { color: var(--ink-2); font-style: italic; margin: 0.3rem 0 0; }
 .authors { font-weight: 600; margin: 0.4rem 0 0; }

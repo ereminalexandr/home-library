@@ -135,7 +135,7 @@ export default function BookList() {
         {items.map((b) => (
           <li key={b.id}>
             <Link to={`/books/${b.id}`} className="book-row">
-              <Cover url={b.cover_url} title={b.title} />
+              <Cover photoId={b.cover_photo_id} url={b.cover_url} title={b.title} />
               <div className="book-meta">
                 <div className="book-title">{b.title}</div>
                 {b.authors.length > 0 && <div className="book-authors">{b.authors.join(', ')}</div>}

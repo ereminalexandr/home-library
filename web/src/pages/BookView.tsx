@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { api, type Book, type Loan } from '../api'
+import { api, photoUrl, type Book, type Loan } from '../api'
 import { Cover, ErrorBox, Sheet, Spinner } from '../components'
+import { PhotoViewer } from '../photos'
 import { usePlaces } from '../places'
 import { errMessage, fmtDate, prettyIsbn } from '../util'
 
@@ -14,6 +15,7 @@ export default function BookView() {
   const [error, setError] = useState<string | null>(null)
   const [lending, setLending] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [viewing, setViewing] = useState<{ id: string; alt: string } | null>(null)
 
   const load = async () => {
     try {
@@ -78,8 +80,21 @@ export default function BookView() {
       </header>
 
       <div className="hero">
-        <Cover url={book.cover_url} title={book.title} size="lg" />
-        <div>
+        {book.cover_photo_id ? (
+          <button className="photo-btn" aria-label="Открыть фото обложки"
+            onClick={() => setViewing({ id: book.cover_photo_id!, alt: 'Обложка' })}>
+            <Cover photoId={book.cover_photo_id} url="" title={book.title} size="lg" />
+          </button>
+        ) : (
+          <Cover url={book.cover_url} title={book.title} size="lg" />
+        )}
+        {book.spine_photo_id && (
+          <button className="photo-btn" aria-label="Открыть фото корешка"
+            onClick={() => setViewing({ id: book.spine_photo_id!, alt: 'Корешок' })}>
+            <img className="spine" src={photoUrl(book.spine_photo_id, true)} alt="" />
+          </button>
+        )}
+        <div className="hero-text">
           <h1>{book.title}</h1>
           {book.subtitle && <p className="subtitle">{book.subtitle}</p>}
           {book.authors.length > 0 && <p className="authors">{book.authors.join(', ')}</p>}
@@ -146,6 +161,7 @@ export default function BookView() {
 
       <button className="btn btn-danger-ghost btn-block" onClick={remove}>Удалить книгу</button>
 
+      {viewing && <PhotoViewer {...viewing} onClose={() => setViewing(null)} />}
       {lending && <LendSheet bookId={book.id} onClose={() => setLending(false)} onDone={() => { setLending(false); load() }} />}
     </article>
   )

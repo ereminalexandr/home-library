@@ -1,4 +1,4 @@
 /bin/
 *.local.yaml
 .env
-/deploy/k8s/config.yaml
+deploy/k8s/config.yaml

@@ -181,7 +181,7 @@ func (c *cache) set(k string, v *Info) {
 	}
 	ttl := c.ttl
 	if v == nil {
-		ttl = c.ttl / 24 // «не найдено» помним меньше: книгу могут добавить в базу
+		ttl = 10 * time.Minute // «не найдено» помним недолго: книгу могут добавить в каталог, а мы — новый источник
 	}
 	c.entries[k] = cacheEntry{info: v, expires: time.Now().Add(ttl)}
 }

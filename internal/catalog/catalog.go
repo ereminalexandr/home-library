@@ -30,10 +30,11 @@ type LocationChecker interface {
 type Service struct {
 	db        *sql.DB
 	locations LocationChecker // nil — проверка отключена
+	photos    PhotoStore      // nil — фотографии не проверяем и не удаляем
 }
 
-func New(db *sql.DB, locations LocationChecker) *Service {
-	return &Service{db: db, locations: locations}
+func New(db *sql.DB, locations LocationChecker, photos PhotoStore) *Service {
+	return &Service{db: db, locations: locations, photos: photos}
 }
 
 func (s *Service) Routes(mux *http.ServeMux) {
@@ -78,6 +79,9 @@ type BookInput struct {
 	PurchaseDate  *platform.Date `json:"purchase_date"`
 	PurchasePrice *float64       `json:"purchase_price"`
 	Notes         string         `json:"notes"`
+	// Свои фото: id файлов в media-service (сначала POST /api/media, потом id сюда).
+	CoverPhotoID *string `json:"cover_photo_id"`
+	SpinePhotoID *string `json:"spine_photo_id"`
 }
 
 type Book struct {
@@ -111,7 +115,7 @@ const bookColumns = `
 	b.id, b.isbn, b.title, b.subtitle, b.authors, b.translators, b.publisher, b.year,
 	b.series, b.series_number, b.language, b.pages, b.genres, b.tags, b.description,
 	b.cover_url, b.binding, b.location_id, b.condition, b.purchase_date, b.purchase_price,
-	b.notes, b.created_at, b.updated_at, b.created_by, b.updated_by,
+	b.notes, b.cover_photo_id, b.spine_photo_id, b.created_at, b.updated_at, b.created_by, b.updated_by,
 	al.id, al.borrower, al.loaned_at, al.due_at, al.note, al.created_by`
 
 const bookFrom = `
@@ -133,6 +137,7 @@ func scanBook(row interface{ Scan(...any) error }, extra ...any) (*Book, error) 
 		&b.Publisher, &year, &b.Series, &b.SeriesNumber, &b.Language, &pages,
 		pq.Array(&b.Genres), pq.Array(&b.Tags), &b.Description, &b.CoverURL, &b.Binding,
 		&locationID, &b.Condition, &purchaseDate, &price, &b.Notes,
+		&b.CoverPhotoID, &b.SpinePhotoID,
 		&b.CreatedAt, &b.UpdatedAt, &b.CreatedBy, &b.UpdatedBy,
 		&loanID, &borrower, &loanedAt, &dueAt, &loanNote, &loanBy,
 	}
@@ -308,13 +313,17 @@ func (s *Service) createBook(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if err := s.checkPhotos(r.Context(), in, nil); err != nil {
+		return err
+	}
 	who := platform.DeviceName(r)
 	var id string
 	err = s.db.QueryRowContext(r.Context(), `
 		INSERT INTO books (isbn, title, subtitle, authors, translators, publisher, year, series,
 			series_number, language, pages, genres, tags, description, cover_url, binding,
-			location_id, condition, purchase_date, purchase_price, notes, search, created_by, updated_by)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$23)
+			location_id, condition, purchase_date, purchase_price, notes, cover_photo_id, spine_photo_id,
+			search, created_by, updated_by)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$25)
 		RETURNING id`, bookArgs(in, who)...).Scan(&id)
 	if err != nil {
 		return mapDBError(err)
@@ -329,11 +338,15 @@ func (s *Service) createBook(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Service) updateBook(w http.ResponseWriter, r *http.Request) error {
 	id := r.PathValue("id")
-	if _, err := s.loadBook(r.Context(), id); err != nil {
+	old, err := s.loadBook(r.Context(), id)
+	if err != nil {
 		return err
 	}
 	in, err := s.decodeBook(r)
 	if err != nil {
+		return err
+	}
+	if err := s.checkPhotos(r.Context(), in, old); err != nil {
 		return err
 	}
 	args := append(bookArgs(in, platform.DeviceName(r)), id)
@@ -341,12 +354,13 @@ func (s *Service) updateBook(w http.ResponseWriter, r *http.Request) error {
 		UPDATE books SET isbn=$1, title=$2, subtitle=$3, authors=$4, translators=$5, publisher=$6,
 			year=$7, series=$8, series_number=$9, language=$10, pages=$11, genres=$12, tags=$13,
 			description=$14, cover_url=$15, binding=$16, location_id=$17, condition=$18,
-			purchase_date=$19, purchase_price=$20, notes=$21, search=$22, updated_by=$23,
-			updated_at=now()
-		WHERE id=$24`, args...)
+			purchase_date=$19, purchase_price=$20, notes=$21,
+			cover_photo_id=$22, spine_photo_id=$23, search=$24, updated_by=$25, updated_at=now()
+		WHERE id=$26`, args...)
 	if err != nil {
 		return mapDBError(err)
 	}
+	s.dropPhotos(r.Context(), old.photoIDs()) // оставшиеся у книги фото не тронет
 	b, err := s.loadBook(r.Context(), id)
 	if err != nil {
 		return err
@@ -357,8 +371,9 @@ func (s *Service) updateBook(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Service) deleteBook(w http.ResponseWriter, r *http.Request) error {
 	id := r.PathValue("id")
-	if !platform.IsUUID(id) {
-		return platform.ErrNotFound
+	old, err := s.loadBook(r.Context(), id)
+	if err != nil {
+		return err
 	}
 	res, err := s.db.ExecContext(r.Context(), `DELETE FROM books WHERE id=$1`, id)
 	if err != nil {
@@ -367,6 +382,7 @@ func (s *Service) deleteBook(w http.ResponseWriter, r *http.Request) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return platform.ErrNotFound
 	}
+	s.dropPhotos(r.Context(), old.photoIDs())
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
@@ -381,6 +397,7 @@ func bookArgs(in *BookInput, who string) []any {
 		in.Publisher, in.Year, in.Series, in.SeriesNumber, in.Language, in.Pages,
 		pq.Array(in.Genres), pq.Array(in.Tags), in.Description, in.CoverURL, in.Binding,
 		in.LocationID, in.Condition, purchaseDate, in.PurchasePrice, in.Notes,
+		in.CoverPhotoID, in.SpinePhotoID,
 		searchText(in), who,
 	}
 }

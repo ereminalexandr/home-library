@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type React
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError, emptyBook, type Book, type BookInput, type IsbnInfo } from '../api'
 import { ChipsInput, Cover, ErrorBox, Spinner } from '../components'
+import { PhotoField } from '../photos'
 import { PlaceSelect } from '../places'
 import { errMessage } from '../util'
 
@@ -40,6 +41,11 @@ const fromForm = (f: FormState): BookInput => ({
   purchase_date: f.purchase_date || null,
 })
 
+// Снятые, но ещё не отправленные фото. Загружаем их при сохранении книги, чтобы после
+// «передумал добавлять» на сервере не оставались ничьи файлы.
+type PhotoKey = 'cover_photo_id' | 'spine_photo_id'
+type NewPhotos = Partial<Record<PhotoKey, Blob>>
+
 const LAST_PLACE = 'library.lastLocation'
 
 // Распознаватель штрихкодов весит ~500 КБ — грузим его, только когда открыли сканер.
@@ -57,6 +63,7 @@ export default function BookForm() {
   const [scanning, setScanning] = useState(false)
   const [saving, setSaving] = useState(false)
   const [added, setAdded] = useState<string | null>(null)
+  const [photos, setPhotos] = useState<NewPhotos>({})
   const isbnRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -67,6 +74,13 @@ export default function BookForm() {
   if (!form) return error ? <ErrorBox error={error} /> : <Spinner />
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => (f ? { ...f, [k]: v } : f))
+
+  const setPhoto = (k: PhotoKey, blob?: Blob) => setPhotos((p) => ({ ...p, [k]: blob }))
+
+  const photoField = (k: PhotoKey, label: string) => (
+    <PhotoField label={label} photoId={form[k]} blob={photos[k]}
+      onPick={(b) => setPhoto(k, b)} onClear={() => { setPhoto(k); set(k, null) }} />
+  )
 
   /** Подставляем найденное только в пустые поля — то, что человек уже ввёл, не трогаем. */
   const applyInfo = (info: IsbnInfo) => setForm((f) => {
@@ -126,11 +140,20 @@ export default function BookForm() {
     setError(null)
     try {
       const data = fromForm(form)
+      for (const k of ['cover_photo_id', 'spine_photo_id'] as const) {
+        const blob = photos[k]
+        if (!blob) continue
+        data[k] = (await api.uploadPhoto(blob)).id
+        // Запоминаем сразу: если книга не сохранится, повторно фото не отправляем.
+        set(k, data[k])
+        setPhoto(k)
+      }
       const saved = editing ? await api.updateBook(id!, data) : await api.createBook(data)
       if (data.location_id) localStorage.setItem(LAST_PLACE, data.location_id)
       if (andMore) {
         // Режим «разбора полки»: место хранения запоминаем, остальное очищаем.
         setForm(toForm({ ...emptyBook, location_id: data.location_id }))
+        setPhotos({})
         setLookup({ state: 'idle' })
         setDupes([])
         setAdded(saved.title)
@@ -194,6 +217,13 @@ export default function BookForm() {
         </Field>
       </Group>
 
+      <Group title="Фото">
+        <div className="photo-fields">
+          {photoField('cover_photo_id', 'Обложка')}
+          {photoField('spine_photo_id', 'Корешок')}
+        </div>
+      </Group>
+
       <Group title="Где стоит">
         <Field label="Место хранения"><PlaceSelect value={form.location_id} onChange={(v) => set('location_id', v)} /></Field>
         <Field label="Состояние">
@@ -234,7 +264,7 @@ export default function BookForm() {
         <Field label="Аннотация">
           <textarea rows={4} value={form.description} onChange={(e) => set('description', e.target.value)} />
         </Field>
-        <Field label="Обложка (ссылка на картинку)">
+        <Field label="Обложка из интернета (ссылка)" hint="видна, если нет своего фото">
           <div className="cover-row">
             <input type="url" value={form.cover_url} onChange={(e) => set('cover_url', e.target.value)} placeholder="https://…" />
             <Cover url={form.cover_url} title={form.title || '?'} />

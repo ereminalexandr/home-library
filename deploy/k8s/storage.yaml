@@ -1,0 +1,86 @@
+# storage: объектное хранилище для фотографий (протокол S3, программа Versity S3 Gateway).
+# Файлы лежат на диске как есть: /data/photos/<id фото>/full.jpg — их легко посмотреть и скопировать.
+# Снаружи недоступно: Ingress сюда не ведёт, обращается только media.
+#
+# Почему не MinIO: его бесплатные образы в 2026 году убрали из Docker Hub, а проект закрыт.
+# Протокол тот же, поэтому media не заметит, если хранилище когда-нибудь заменить.
+apiVersion: v1
+kind: Service
+metadata:
+  name: storage
+spec:
+  selector:
+    app: storage
+  ports:
+    - name: s3
+      port: 7070
+---
+# StatefulSet — как у PostgreSQL: есть данные, нужен постоянный диск.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: storage
+spec:
+  serviceName: storage
+  replicas: 1
+  selector:
+    matchLabels:
+      app: storage
+  template:
+    metadata:
+      labels:
+        app: storage
+    spec:
+      # Служебные переменные вида STORAGE_PORT=tcp://… этому поду не нужны.
+      enableServiceLinks: false
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: storage
+          image: versity/versitygw:v1.12.0
+          # Сначала общие параметры, потом тип хранилища (posix — обычные файлы) и папка.
+          args: ["--port", ":7070", "--health", "/health", "posix", "/data"]
+          env:
+            # Secret создаёт `make deploy` (цель secrets в Makefile).
+            - name: ROOT_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: { name: storage-credentials, key: ACCESS_KEY }
+            - name: ROOT_SECRET_KEY
+              valueFrom:
+                secretKeyRef: { name: storage-credentials, key: SECRET_KEY }
+          ports:
+            - name: s3
+              containerPort: 7070
+          readinessProbe:
+            httpGet: { path: /health, port: s3 }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: s3 }
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+  # Одно фото с превью — около 0,5 МБ, 10 ГБ хватит на 10 000 книг с двумя фото.
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 10Gi

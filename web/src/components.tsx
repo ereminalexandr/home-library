@@ -1,8 +1,12 @@
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { photoUrl } from './api'
 import { coverHue } from './util'
 
-/** Обложка: картинка по ссылке или цветная заглушка с названием. */
-export function Cover({ url, title, size = 'sm' }: { url: string; title: string; size?: 'sm' | 'lg' }) {
+/** Обложка: своё фото, иначе картинка по ссылке, иначе цветная заглушка с названием. */
+export function Cover({ photoId, url: link, title, size = 'sm' }: {
+  photoId?: string | null; url: string; title: string; size?: 'sm' | 'lg'
+}) {
+  const url = photoId ? photoUrl(photoId, true) : link
   const [broken, setBroken] = useState(false)
   useEffect(() => setBroken(false), [url])
   const cls = `cover cover-${size}`

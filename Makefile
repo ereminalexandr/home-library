@@ -1,9 +1,9 @@
 # Короткие команды для повседневной работы. Запускать на виртуалке с k3s и Docker.
-VERSION     ?= 0.1.1
-WEB_VERSION ?= 0.2.1
-SERVICES    := access catalog location isbn
+VERSION     ?= 0.2.0
+WEB_VERSION ?= 0.3.0
+SERVICES    := access catalog location isbn media
 
-.PHONY: test build images web import deploy status logs
+.PHONY: test build images web import deploy secrets status logs
 
 test:            ## unit-тесты
 	go test ./...
@@ -28,8 +28,17 @@ import:          ## загрузить образы в containerd внутри k
 	@echo "==> import web"
 	docker save library/web:$(WEB_VERSION) | sudo k3s ctr images import -
 
-deploy:          ## применить манифесты
+deploy: secrets  ## применить манифесты
 	kubectl apply -k deploy/k8s
+
+# Ключи хранилища фотографий придумываем один раз прямо на виртуалке: в git они не попадают,
+# запоминать их не нужно. Если Secret уже есть, ничего не меняем.
+secrets:         ## создать Secret с ключами хранилища, если его ещё нет
+	@kubectl apply -f deploy/k8s/namespace.yaml
+	@kubectl -n library get secret storage-credentials >/dev/null 2>&1 || \
+	kubectl -n library create secret generic storage-credentials \
+		--from-literal=ACCESS_KEY=library \
+		--from-literal=SECRET_KEY=$$(openssl rand -hex 24)
 
 status:
 	kubectl -n library get pods,svc,ingress -o wide
