@@ -14,6 +14,7 @@
         ▼
  ┌──────────────────────── k3s (namespace: library) ────────────────────────┐
  │  Traefik (Ingress)                                                       │
+ │    /        ─────────────────────────────►  web (nginx + React)          │
  │    /auth/*  ─────────────────────────────►  access    ──┐                │
  │    /api/*   ─► forwardAuth: GET /auth/check ► access    │                │
  │       │        (200 → пропустить, 401/403 → отказ)      │                │
@@ -31,6 +32,7 @@
 | **catalog** | книги, поиск, выдача и история выдачи | `library_catalog` |
 | **location** | дерево мест хранения | `library_location` |
 | **isbn** | ищет книгу по ISBN в Google Books и Open Library, кэширует ответы | — |
+| **web** | веб-интерфейс: React-приложение, раздаёт nginx | — |
 
 Принципы, которые здесь можно потрогать руками:
 
@@ -46,6 +48,7 @@ cmd/<сервис>/main.go        точка входа каждого серв�
 internal/platform/          общий код: настройки, БД, миграции, HTTP
 internal/<сервис>/          логика сервиса + migrations/*.sql
 deploy/k8s/                 манифесты Kubernetes (kubectl apply -k)
+web/                        веб-интерфейс (React + TypeScript, Vite)
 scripts/smoke.sh            сквозная проверка через Ingress
 docs/                       инструкции
 Dockerfile, Makefile
@@ -57,6 +60,7 @@ Dockerfile, Makefile
 2. [docs/01-deploy.md](docs/01-deploy.md) — сборка образов, деплой, проверка, шпаргалка kubectl.
 3. [docs/02-access.md](docs/02-access.md) — доступ по устройствам и белый список.
 4. [docs/03-api.md](docs/03-api.md) — описание API.
+5. [docs/04-web.md](docs/04-web.md) — веб-интерфейс: деплой, установка на телефон, разработка.
 
 ## Поля книги
 
@@ -68,7 +72,7 @@ ISBN, название, подзаголовок, авторы, переводч
 
 - [x] Этап 0. Виртуалка, k3s.
 - [x] Этап 1. access, catalog, location, isbn; PostgreSQL; Ingress с forwardAuth.
-- [ ] Этап 2. Веб-интерфейс на React (PWA): поиск, карточка, форма, сканер ISBN камерой, выдача.
+- [x] Этап 2. Веб-интерфейс на React (PWA): поиск, карточка, форма, сканер ISBN, выдача, места.
 - [ ] Этап 3. HTTPS (cert-manager / mkcert) — нужен для камеры и для выхода в интернет.
 - [ ] Этап 4. Redis для кэша isbn, обложки в MinIO, события через NATS.
 - [ ] Этап 5. Мониторинг (Prometheus + Grafana), GitOps (Argo CD), кластер из 3 узлов.
